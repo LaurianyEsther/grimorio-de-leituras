@@ -1,0 +1,49 @@
+<p align="center"><img src="grimorio-icone.png" width="140" alt="Grimório de Leituras"></p>
+
+# Grimório de Leituras
+
+Um diário de leituras encantado: estante com lombadas, calendário de leitura, metas do ano, citações favoritas, notas, sagas e estatísticas. Tudo em português, pensado para usar no celular.
+
+Criado por **Lauriany Esther**.
+
+---
+
+## Como ter o seu
+
+O Grimório funciona como um **artefato do Claude**. Você publica a sua própria cópia na sua conta do Claude e ela é só sua: seus livros ficam guardados na sua conta, e ninguém mais vê.
+
+1. Baixe o arquivo [`index.html`](index.html). Clique nele e depois no botão de download (↓).
+2. Abra uma conversa nova no [Claude](https://claude.ai), anexe o arquivo e cole a mensagem abaixo:
+
+```
+Publique este arquivo index.html como um artefato meu, sem mudar nada no código, com o título "Grimório de Leituras".
+Ative estes recursos no artefato:
+- db (banco de dados) com a regra [{"path":"","read":"admin","write":"owner"}], para que só eu leia e grave os meus dados
+- user
+- assets (para guardar as capas)
+- sample com imagens ligadas (images: true), para importar livros por print
+Depois me mande o link.
+```
+
+   O Claude pode perguntar se você quer mesmo ativar esses recursos, porque o código veio de outra pessoa. É só confirmar.
+3. Abra o link. Na primeira vez, o Grimório pergunta como você quer ser chamada.
+
+> Para usar o banco de dados e a importação com IA, a sua conta do Claude precisa aceitar artefatos com esses recursos. Se o Claude disser que não consegue ativar algum deles, o app ainda funciona, mas salva só no navegador daquele aparelho.
+
+## Como colocar os seus livros
+
+Dentro do app, toque em **＋ Livro → Importar** e mande:
+
+- **prints** da sua estante no Kindle, Skeelo, Goodreads ou outro app;
+- uma **lista com os nomes** dos livros, copiada de onde for;
+- um **relatório** que você tiver, como o histórico da Amazon ou uma planilha.
+
+O Claude lê, monta a lista com autor, páginas, gênero e saga, e você só confere antes de salvar.
+
+## Atualizações
+
+Quando sair uma versão nova aqui, baixe o `index.html` de novo e peça ao Claude para publicar **no mesmo artefato** (mande o link dele). Seus livros continuam lá.
+
+## Licença
+
+© 2026 Lauriany Esther. Uso pessoal livre, sob a licença [CC BY-NC 4.0](LICENSE): você pode usar e adaptar, desde que mantenha o crédito à autora e não use para fins comerciais.
