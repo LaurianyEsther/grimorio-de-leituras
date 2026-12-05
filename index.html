@@ -202,6 +202,10 @@ var(--c);box-shadow:2px 0 3px rgba(0,0,0,.45)}
 .day [data-est]{opacity:.82;filter:saturate(.85)}.nmchip.est{opacity:.8;outline:1px dashed rgba(255,255,255,.35)}
 .estnote{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;margin:0 0 12px;font-size:15px;color:#e9dcbc}.estnote .btn{flex:none;margin-left:auto}
 .estic{font-size:22px;color:var(--gold);flex:none}
+.cal .day .cv{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.cal .day .cv img{-webkit-user-drag:none;pointer-events:none}
+.day.drop{outline:2px dashed var(--gold);outline-offset:-3px;background:rgba(226,191,108,.22)}
+.calghost{position:fixed;left:0;top:0;z-index:999;pointer-events:none;border-radius:4px;box-shadow:0 14px 30px rgba(0,0,0,.6);opacity:.95}
+body.caldrag{-webkit-user-select:none;user-select:none;cursor:grabbing}
 .estbtns{display:flex;gap:8px;flex:none;margin-left:auto}.ordrow .ordn{width:28px;text-align:center;color:var(--gold);font-weight:600;flex:none}.ordbtns{display:flex;gap:6px;flex:none}.ordbtns .btn{min-width:40px}
 .day.out{opacity:.3}
 .day .cvs{flex:1;display:flex;gap:2px;align-items:flex-end;justify-content:center;padding-top:2px}
@@ -1171,6 +1175,67 @@ function datesDlg() {
     closeDlg(); toast(`${n} ${n === 1 ? 'livro datado' : 'livros datados'} ✦`);
   };
 }
+/* ---------- arrastar livro no calendário: segura a capa ~meio segundo e arrasta; todos os dias da leitura andam juntos ---------- */
+/* acha a leitura do livro que passa por este dia: a atual, uma releitura antiga, ou a estimativa do mês */
+function spanAt(b, iso) {
+  const em = S.lastEm, estDays = em ? [...em.entries()].filter(([, ids]) => ids.includes(b.id)).map(([d]) => d).sort() : [];
+  const inR = (a, z) => a && z && iso >= a && iso <= z;
+  if (b.status === 'read' && precOf(b) === 'day' && inR(b.startDate, b.endDate)) return { round: 0, start: b.startDate, days: L.daysBetween(b.startDate, b.endDate) + 1 };
+  const rs = Array.isArray(b.reads) ? b.reads : [];
+  for (let i = 0; i < rs.length; i++) if ((rs[i].prec || 'day') === 'day' && inR(rs[i].start, rs[i].end)) return { round: i + 1, start: rs[i].start, days: L.daysBetween(rs[i].start, rs[i].end) + 1 };
+  if (estDays.includes(iso)) {
+    const ym = iso.slice(0, 7), r = precOf(b) === 'month' && b.endDate.slice(0, 7) === ym ? 0 : rs.findIndex(x => x.prec === 'month' && (x.end || '').slice(0, 7) === ym) + 1;
+    if (r === 0 || r > 0) return { round: r, start: estDays[0], days: estDays.length, est: true };
+  }
+  return null;
+}
+function moveSpan(id, fromIso, toIso) {
+  const b = book(id); if (!b) return;
+  const sp = spanAt(b, fromIso); if (!sp) { toast('Só dá para arrastar leituras já terminadas.'); return; }
+  const roundNo = sp.round || (+b.round || 1);
+  if (S.logs.some(l => l.bookId === id && !l.base && (+l.round || 1) === roundNo)) { toast('Esse livro tem páginas registradas por dia — mude as datas pela ficha.'); return; }
+  const delta = L.daysBetween(fromIso, toIso); if (!delta && !sp.est) return;
+  const ns = L.addDays(sp.start, delta), ne = L.addDays(ns, sp.days - 1);
+  if (sp.round > 0) { const reads = b.reads.map((r, i) => i === sp.round - 1 ? Object.assign({}, r, { start: ns, end: ne, prec: 'day' }) : r); save('books', Object.assign({}, b, { reads })); }
+  else save('books', Object.assign({}, b, { startDate: ns, endDate: ne, endPrec: 'day' }));
+  toast(`${b.title}: ${fmt(ns)} → ${fmt(ne)} ✦`);
+}
+(function calDrag() {
+  let st = null;
+  const cells = () => [...document.querySelectorAll('.cal .day[data-iso]')];
+  const mark = to => { cells().forEach(c => c.classList.remove('drop')); if (!st || !to) return; const d = L.daysBetween(st.from, to); st.isos.forEach(x => { const c = document.querySelector(`.cal .day[data-iso="${L.addDays(x, d)}"]`); if (c) c.classList.add('drop'); }); };
+  const dayAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest('.cal .day[data-iso]'); return c ? c.dataset.iso : null; };
+  const end = ok => {
+    if (!st) return; clearTimeout(st.t);
+    if (st.on) { const to = ok ? dayAt(st.x, st.y) : null; st.ghost.remove(); mark(null); document.body.classList.remove('caldrag'); S.dragging = false; S.noClick = Date.now(); if (to) moveSpan(st.id, st.from, to); if (S.pending) { S.pending = false; render(); } }
+    st = null;
+  };
+  document.addEventListener('pointerdown', e => {
+    const cv = e.target.closest('.cal .day .cv[data-id]'); if (!cv || e.button > 0) return;
+    const cell = cv.closest('.day'), id = cv.dataset.id, b = book(id); if (!b) return;
+    st = { id, from: cell.dataset.iso, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, on: false, cv };
+    st.t = setTimeout(() => {
+      if (!st) return; const sp = spanAt(b, st.from); if (!sp) { st = null; return; }
+      st.on = true; S.dragging = true; document.body.classList.add('caldrag');
+      st.isos = Array.from({ length: sp.days }, (_, i) => L.addDays(sp.start, i)).filter(x => x === st.from || cells().some(c => c.dataset.iso === x));
+      if (sp.est) st.isos = [...S.lastEm.entries()].filter(([, ids]) => ids.includes(id)).map(([d]) => d);
+      const r = cv.getBoundingClientRect(); st.ghost = cv.cloneNode(true); st.ghost.className = 'cv calghost'; st.ghost.style.width = r.width + 'px'; document.body.appendChild(st.ghost);
+      st.ox = st.sx - r.left; st.oy = st.sy - r.top; st.ghost.style.transform = `translate(${st.x - st.ox}px,${st.y - st.oy}px) scale(1.12) rotate(-3deg)`;
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch (err) { }
+      mark(st.from);
+    }, 450);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!st) return; st.x = e.clientX; st.y = e.clientY;
+    if (!st.on) { if (Math.hypot(st.x - st.sx, st.y - st.sy) > 10) { clearTimeout(st.t); st = null; } return; }
+    st.ghost.style.transform = `translate(${st.x - st.ox}px,${st.y - st.oy}px) scale(1.12) rotate(-3deg)`; mark(dayAt(st.x, st.y));
+  });
+  document.addEventListener('pointerup', () => end(true));
+  document.addEventListener('pointercancel', () => end(false));
+  document.addEventListener('touchmove', e => { if (st && st.on) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', e => { if (st && e.target.closest('.cal .cv')) e.preventDefault(); });
+  document.addEventListener('click', e => { if (S.noClick && Date.now() - S.noClick < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 /* ordem do mês: qual saga / livro veio primeiro (só muda a posição no calendário) */
 function monthOrderDlg(ym) {
   const mm = S.books.flatMap(readsOf).filter(b => precOf(b) === 'month' && (b.endDate || '').slice(0, 7) === ym);
@@ -1321,7 +1386,7 @@ function dayCell(d, inM, dm, names, week, em) {
   const iso = L.isoOf(d), ids = dm.get(iso) || [], eids = inM && em ? (em.get(iso) || []).filter(id => !ids.includes(id)) : [];
   const bs = ids.concat(eids).map(book).filter(Boolean).slice(0, 2), est = new Set(eids);
   const pg = week ? bs.reduce((s, b) => s + pagesOnDay(b.id, iso), 0) : 0;
-  return `<div class="day ${ids.length ? 'on' : eids.length ? 'est' : ''} ${iso === today() ? 'today' : ''} ${inM ? '' : 'out'}"><span class="n">${d.getDate()}</span>${dayBooks(bs, names, est)}${pg ? `<span class="pg">+${pg} p</span>` : ''}</div>`;
+  return `<div class="day ${ids.length ? 'on' : eids.length ? 'est' : ''} ${iso === today() ? 'today' : ''} ${inM ? '' : 'out'}" data-iso="${iso}"><span class="n">${d.getDate()}</span>${dayBooks(bs, names, est)}${pg ? `<span class="pg">+${pg} p</span>` : ''}</div>`;
 }
 const wkLabel = w => { const e = L.addDays(w, 6); return fmt(w) + ' – ' + fmt(e) + ' ' + e.slice(0, 4); };
 function vCal() {
@@ -1344,7 +1409,7 @@ function vCal() {
   const first = new Date(Y, M, 1), start = new Date(Y, M, 1 - first.getDay()), cells = [];
   /* livros terminados "só no mês": espalhados pela velocidade de leitura e na ordem das sagas (só visual) */
   const mm = S.books.flatMap(readsOf).filter(b => precOf(b) === 'month' && b.endDate.slice(0, 7) === `${Y}-${L.pad(M + 1)}`);
-  const pace = L.readingPace(S.books.flatMap(readsOf)), busy = new Set([...dm.keys()].filter(d => d.startsWith(`${Y}-${L.pad(M + 1)}`))), em = L.spreadMonth(mm, Y, M, pace, busy);
+  S.lastEm = null; const pace = L.readingPace(S.books.flatMap(readsOf)), busy = new Set([...dm.keys()].filter(d => d.startsWith(`${Y}-${L.pad(M + 1)}`))), em = L.spreadMonth(mm, Y, M, pace, busy); S.lastEm = em;
   let readCount = 0;
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i); const inM = d.getMonth() === M;
@@ -1361,7 +1426,7 @@ function vCal() {
   ${calToolbar(sel)}
   ${mm.length ? `<div class="estnote glass"><span class="estic" aria-hidden="true">≈</span><span>${mm.length === 1 ? '1 livro terminado' : mm.length + ' livros terminados'} em ${MESL[M].toLowerCase()} sem dia certo. Espalhei pelo mês pela sua velocidade (~${pace} páginas por dia), um de cada vez e sem passar por cima das datas certas.</span><span class="estbtns">${mm.length > 1 ? `<button class="btn sm" data-act="morder" data-v="${Y}-${L.pad(M + 1)}">⇅ Ordem do mês</button>` : ''}<button class="btn sm ghost" data-act="dates">Pôr datas certas</button></span></div>` : ''}
 <div class="calbox glass has-perch">${perch}${head}${cells.join('')}</div></div>
-  <div class="legend"><span><i style="background:rgba(226,191,108,.3)"></i>dia de leitura</span>${mm.length ? '<span><i style="border:1px dashed rgba(226,191,108,.7)"></i>dia estimado ≈</span>' : ''}<span><i style="border:2px solid var(--gold)"></i>hoje</span></div>
+  <div class="legend"><span><i style="background:rgba(226,191,108,.3)"></i>dia de leitura</span>${mm.length ? '<span><i style="border:1px dashed rgba(226,191,108,.7)"></i>dia estimado ≈</span>' : ''}<span><i style="border:2px solid var(--gold)"></i>hoje</span><span class="muted">✋ segure uma capa para arrastar a leitura</span></div>
   <div class="monthlist"><h3>Livros deste mês</h3>${touched.length ? touched.map(b => { const d = b.status === 'read' ? L.readDays(b) || 0 : 0; return `<button class="row cvbtn glass" data-act="open" data-id="${esc(b.id)}">${cover(b)}<span class="grow"><span class="nm">${esc(b.title)}</span><br><span class="muted small">${b.startDate ? fmt(b.startDate) : '?'} → ${b.status === 'read' ? (precOf(b) === 'day' ? fmt(b.endDate) : fmtEnd(b)) : 'em andamento'}</span></span><span class="nowrap">${d ? `levou ${d} ${d > 1 ? 'dias' : 'dia'}` : (b.status === 'reading' ? pct(b) + '%' : '')}</span></button>`; }).join('') : '<div class="empty">Nenhuma leitura registrada neste mês.</div>'}</div></section>`;
 }
 
