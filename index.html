@@ -1138,7 +1138,7 @@ function readEnd() {
 function datesDlg() {
   const list = undated().sort((a, b) => (b.startDate || '') < (a.startDate || '') ? -1 : 1), y = new Date().getFullYear();
   if (!list.length) { openDlg(`${dh('Organizar datas')}<p>Todos os seus lidos já têm data ✦</p>`); return; }
-  const yrs = Array.from({ length: y - 1969 }, (_, i) => y - i);
+  const yrs = Array.from({ length: Math.max(1, y - 2023) }, (_, i) => y - i);
   openDlg(`${dh('Organizar datas')}<p class="muted" style="margin:0">Escolha mais ou menos quando terminou cada um. Não lembra? Deixe "não sei" e ele continua como lido, só sem ano.${list.some(b => b.startDate) ? ' Onde tinha data de empréstimo da Amazon, já deixei como sugestão.' : ''}</p>
   <div class="preview" style="max-height:52vh">${list.map(b => { const s = b.startDate ? L.parseISO(b.startDate) : null; const k = DT[b.id] || {}, sy = k.y !== undefined ? k.y : s ? String(s.getFullYear()) : '', sm = k.m !== undefined ? k.m : s ? String(s.getMonth()) : ''; return `<div class="improw" data-dt="${esc(b.id)}"><button class="dqb" data-dq="${esc(b.id)}" aria-label="Completar ficha de ${esc(b.title)}">${cover(b)}<span class="grow"><b>${esc(b.title)}</b><br><span class="small muted">${s ? `pego em ${fmtY(b.startDate)} · ` : ''}<span class="dqh">tocar para completar ›</span></span></span></button>
     <select data-dy aria-label="Ano"><option value="">não sei</option>${yrs.map(v => `<option value="${v}" ${sy === String(v) ? 'selected' : ''}>${v}</option>`).join('')}</select>
