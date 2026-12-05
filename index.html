@@ -298,6 +298,7 @@ dialog::backdrop{background:rgba(4,6,14,.55);-webkit-backdrop-filter:blur(4px);b
 .toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:rgba(30,38,60,.85);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--stroke);color:var(--ink);padding:10px 18px;border-radius:18px;z-index:50;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100vw - 32px)}
 .toast.on{opacity:1}
 footer{padding:20px 0 30px;color:var(--soft);font-size:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#sugg{flex-basis:100%;text-align:center;font-size:13px;color:var(--gold);text-decoration:none;opacity:.9;margin-top:-6px}#sugg:hover{text-decoration:underline}
 #credit{flex-basis:100%;text-align:center;font-size:13px;letter-spacing:.04em;color:var(--soft);opacity:.85;display:block!important;visibility:visible!important}
 /* dragões */
 .perch{position:absolute;z-index:3;pointer-events:auto;filter:drop-shadow(0 8px 10px rgba(0,0,0,.65));cursor:pointer}
@@ -770,7 +771,9 @@ async function del(col, id) {
 async function saveSettings() { cacheLocal(); render(); if (DB) { try { await DB.doc('settings/main').set(clean(S.settings)); } catch (e) { failed(e); } } }
 function failed(e) { toast(e && e.code === 'quota_exceeded' ? 'O grimório está cheio — apague algumas notas antigas.' : 'Não consegui salvar agora. Tente de novo em instantes.'); }
 const CREDIT = 'Grimório de Leituras · criado por Lauriany Esther';
-function credit() { let c = $('#credit'); const f = $('footer'); if (!f) return; if (!c) { c = document.createElement('span'); c.id = 'credit'; f.appendChild(c); } if (c.textContent !== CREDIT) c.textContent = CREDIT; c.hidden = false; c.removeAttribute('style'); }
+const SUGG = 'https://github.com/LaurianyEsther/grimorio-de-leituras/issues/new?title=Sugest%C3%A3o%3A%20&body=O%20que%20eu%20gostaria%20que%20o%20Grim%C3%B3rio%20tivesse%3A%0A%0APor%20que%20seria%20legal%3A%0A';
+function credit() { let c = $('#credit'); const f = $('footer'); if (!f) return; if (!c) { c = document.createElement('span'); c.id = 'credit'; f.appendChild(c); } if (c.textContent !== CREDIT) c.textContent = CREDIT; c.hidden = false; c.removeAttribute('style');
+  if (!$('#sugg')) { const a = document.createElement('a'); a.id = 'sugg'; a.href = SUGG; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '💡 Tem uma ideia para o Grimório? Mande uma sugestão'; f.appendChild(a); } }
 /* boas-vindas: na primeira vez, a pessoa escolhe como quer ser chamada e aprende a trazer os livros com o Claude */
 let welcomed = false;
 async function welcome() {
