@@ -46,4 +46,6 @@ Quando sair uma versão nova aqui, baixe o `index.html` de novo e peça ao Claud
 
 ## Licença
 
-© 2026 Lauriany Esther. Uso pessoal livre, sob a licença [CC BY-NC 4.0](LICENSE): você pode usar e adaptar, desde que mantenha o crédito à autora e não use para fins comerciais.
+© 2026 Lauriany Esther. Todos os direitos reservados.
+
+**Uso pessoal.** Você pode instalar uma cópia na sua conta do Claude e usar à vontade. Para indicar o Grimório a alguém, compartilhe o link deste repositório, não o arquivo. Não é permitido redistribuir, republicar, divulgar versões modificadas, vender ou remover o crédito. Os detalhes estão em [LICENSE](LICENSE).
