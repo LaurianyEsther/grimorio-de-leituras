@@ -639,8 +639,18 @@ var L = (function () {
     if (!books.length) return out;
     const isoD = d => year + '-' + pad(month + 1) + '-' + pad(d);
     let free = []; for (let d = 1; d <= len; d++) if (!busy || !busy.has(isoD(d))) free.push(isoD(d));
-    if (free.length < books.length) free = Array.from({ length: len }, (_, i) => isoD(i + 1)); // mês cheio: sem escolha
-    const list = monthOrder(books), F = free.length;
+    /* livros que você arrastou ficam onde foram postos (estStart + estDays), pulando dias ocupados */
+    const pinned = books.filter(b => b.estStart && String(b.estStart).slice(0, 7) === isoD(1).slice(0, 7));
+    pinned.forEach(b => {
+      let d = +String(b.estStart).slice(8, 10), left = Math.max(1, +b.estDays || 1);
+      for (; d <= len && left > 0; d++) { const iso = isoD(d); if (busy && busy.has(iso)) continue; if (out.has(iso)) continue; out.set(iso, [b.id]); left--; }
+    });
+    free = free.filter(iso => !out.has(iso));
+    const rest = books.filter(b => !pinned.includes(b));
+    if (!rest.length) return out;
+    if (free.length < rest.length) free = Array.from({ length: len }, (_, i) => isoD(i + 1)).filter(iso => !out.has(iso)); // mês cheio: sem escolha
+    if (!free.length) return out;
+    const list = monthOrder(rest), F = free.length;
     let want = list.map(b => Math.max(1, Math.round((+b.pages || 300) / (pace || 120))));
     const total = want.reduce((s, x) => s + x, 0);
     if (total > F) { // encolhe para caber, cada livro com pelo menos 1 dia
@@ -652,8 +662,13 @@ var L = (function () {
     }
     const used = want.reduce((s, x) => s + x, 0), gaps = F - used, n = list.length;
     let pos = 0;
+    const run = k => { let r = 0; while (k + r < F && (r === 0 || daysBetween(free[k + r - 1], free[k + r]) === 1)) r++; return r; }; // dias seguidos livres a partir de k
     list.forEach((b, i) => {
       pos += Math.floor(gaps * (i + 1) / (n + 1)) - Math.floor(gaps * i / (n + 1)); // folgas espalhadas entre os livros
+      if (pos < F && run(pos) < want[i]) { // não cabe inteiro aqui: pula para o próximo trecho livre onde cabe, se ainda sobrar espaço para os outros
+        const need = want.slice(i).reduce((s, x) => s + x, 0);
+        for (let k = pos + 1; k < F; k++) if ((k === 0 || daysBetween(free[k - 1], free[k]) > 1) && run(k) >= want[i] && F - k >= need) { pos = k; break; }
+      }
       for (let k = 0; k < want[i] && pos < F; k++, pos++) { const iso = free[pos], arr = out.get(iso) || []; arr.push(b.id); out.set(iso, arr); }
     });
     return out;
@@ -1192,6 +1207,14 @@ function spanAt(b, iso) {
 function moveSpan(id, fromIso, toIso) {
   const b = book(id); if (!b) return;
   const sp = spanAt(b, fromIso); if (!sp) { toast('Só dá para arrastar leituras já terminadas.'); return; }
+  if (sp.est) { /* estimado continua estimado: só muda onde aparece no mês */
+    const ns = L.addDays(sp.start, L.daysBetween(fromIso, toIso));
+    if (ns.slice(0, 7) !== fromIso.slice(0, 7)) { toast('Livro estimado fica dentro do mês em que terminou.'); return; }
+    const pin = { estStart: ns, estDays: sp.days };
+    if (sp.round > 0) save('books', Object.assign({}, b, { reads: b.reads.map((r, i) => i === sp.round - 1 ? Object.assign({}, r, pin) : r) }));
+    else save('books', Object.assign({}, b, pin));
+    toast(`${b.title}: agora a partir de ${fmt(ns)} (estimado ≈)`); return;
+  }
   const roundNo = sp.round || (+b.round || 1);
   if (S.logs.some(l => l.bookId === id && !l.base && (+l.round || 1) === roundNo)) { toast('Esse livro tem páginas registradas por dia — mude as datas pela ficha.'); return; }
   const delta = L.daysBetween(fromIso, toIso); if (!delta && !sp.est) return;
@@ -1277,7 +1300,7 @@ function quickDlg(id) {
   };
 }
 /* ---------- releitura ---------- */
-const readsOf = b => (Array.isArray(b.reads) ? b.reads : []).map((r, i) => Object.assign({}, b, { startDate: r.start || '', endDate: r.end || '', endPrec: r.prec || (r.end ? 'day' : 'none'), rating: r.rating ?? b.rating, _round: i + 1 })).concat(b.status === 'read' ? [Object.assign({}, b, { _round: +b.round || 1 })] : []);
+const readsOf = b => (Array.isArray(b.reads) ? b.reads : []).map((r, i) => Object.assign({}, b, { startDate: r.start || '', endDate: r.end || '', endPrec: r.prec || (r.end ? 'day' : 'none'), rating: r.rating ?? b.rating, estStart: r.estStart || '', estDays: r.estDays || 0, _round: i + 1 })).concat(b.status === 'read' ? [Object.assign({}, b, { _round: +b.round || 1 })] : []);
 const ord = n => n + 'ª';
 const tHead = (t, per) => `<div class="thd"><span>${t}</span><span class="per2">${per}</span></div>`;
 function askReread(b) {
