@@ -202,6 +202,7 @@ var(--c);box-shadow:2px 0 3px rgba(0,0,0,.45)}
 .day [data-est]{opacity:.82;filter:saturate(.85)}.nmchip.est{opacity:.8;outline:1px dashed rgba(255,255,255,.35)}
 .estnote{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;margin:0 0 12px;font-size:15px;color:#e9dcbc}.estnote .btn{flex:none;margin-left:auto}
 .estic{font-size:22px;color:var(--gold);flex:none}
+.estbtns{display:flex;gap:8px;flex:none;margin-left:auto}.ordrow .ordn{width:28px;text-align:center;color:var(--gold);font-weight:600;flex:none}.ordbtns{display:flex;gap:6px;flex:none}.ordbtns .btn{min-width:40px}
 .day.out{opacity:.3}
 .day .cvs{flex:1;display:flex;gap:2px;align-items:flex-end;justify-content:center;padding-top:2px}
 .day .cvs .cv{width:62%;flex:none;border-radius:2px;box-shadow:0 3px 6px rgba(0,0,0,.5)}
@@ -437,7 +438,7 @@ dialog[open]{animation:dlgIn .32s cubic-bezier(.2,.9,.3,1.15)}@keyframes dlgIn{f
  .notebar{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
  .notebar .chips{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:2px;scrollbar-width:none}.notebar .chips::-webkit-scrollbar{display:none}
  .notebar .chip{flex:none;min-height:38px;font-size:14px}
- .estnote{flex-wrap:wrap;font-size:14px}.estnote .btn{margin-left:0}
+ .estnote{flex-wrap:wrap;font-size:14px}.estbtns{margin-left:0;flex-wrap:wrap}
  .notebar select{width:100%;min-height:42px;font-size:16px;border-radius:13px}
  body{font-size:15px}
  .wrap{padding:0 12px}
@@ -620,19 +621,36 @@ var L = (function () {
   }
   /* espalha pelo mês os livros terminados "só no mês": sagas em ordem, duração pela velocidade de leitura.
      Só para mostrar no calendário — não muda nenhuma data salva. month: 0-11. Devolve Map iso -> [ids]. */
-  function spreadMonth(books, year, month, pace) {
+  /* ordem dos livros no mês: a ordem escolhida (mOrd) vem primeiro; senão, saga por saga em ordem */
+  const monthKey = b => [norm(b.series || b.title), b.series ? String(+b.seriesNum || 0).padStart(6, '0') : '', norm(b.title)].join('|');
+  function monthOrder(books) {
+    const k = b => (b.mOrd != null && b.mOrd !== '' ? String(+b.mOrd).padStart(8, '0') : '99999999') + '|' + monthKey(b);
+    return books.slice().sort((a, b) => k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0);
+  }
+  /* espalha pelo mês os livros terminados "só no mês": um livro por vez, sem usar dias que já têm leitura
+     com data certa (busy), na ordem escolhida e com duração pela velocidade de leitura.
+     Só para mostrar no calendário — não muda nenhuma data salva. month: 0-11. Devolve Map iso -> [ids]. */
+  function spreadMonth(books, year, month, pace, busy) {
     const out = new Map(), len = new Date(year, month + 1, 0).getDate();
     if (!books.length) return out;
-    const key = b => [norm(b.series || b.title), b.series ? String(+b.seriesNum || 0).padStart(6, '0') : '', norm(b.title)].join('|');
-    const list = books.slice().sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
-    const want = list.map(b => Math.max(1, Math.round((+b.pages || 300) / (pace || 120))));
-    const total = want.reduce((s, x) => s + x, 0), f = total > len ? len / total : 1;
-    const gap = total < len ? (len - total) / list.length : 0;
-    let cur = gap / 2;
+    const isoD = d => year + '-' + pad(month + 1) + '-' + pad(d);
+    let free = []; for (let d = 1; d <= len; d++) if (!busy || !busy.has(isoD(d))) free.push(isoD(d));
+    if (free.length < books.length) free = Array.from({ length: len }, (_, i) => isoD(i + 1)); // mês cheio: sem escolha
+    const list = monthOrder(books), F = free.length;
+    let want = list.map(b => Math.max(1, Math.round((+b.pages || 300) / (pace || 120))));
+    const total = want.reduce((s, x) => s + x, 0);
+    if (total > F) { // encolhe para caber, cada livro com pelo menos 1 dia
+      const f = F / total; want = want.map(w => Math.max(1, Math.floor(w * f)));
+      let over = want.reduce((s, x) => s + x, 0) - F;
+      for (let i = want.length - 1; over > 0 && i >= 0; i--) while (want[i] > 1 && over > 0) { want[i]--; over--; }
+      let left = F - want.reduce((s, x) => s + x, 0);
+      for (let i = 0; left > 0; i = (i + 1) % want.length) { want[i]++; left--; }
+    }
+    const used = want.reduce((s, x) => s + x, 0), gaps = F - used, n = list.length;
+    let pos = 0;
     list.forEach((b, i) => {
-      const span = want[i] * f, a = Math.min(len - 1, Math.floor(cur)), z = Math.max(a, Math.min(len - 1, Math.ceil(cur + span) - 1));
-      for (let d = a; d <= z; d++) { const iso = year + '-' + pad(month + 1) + '-' + pad(d + 1), arr = out.get(iso) || []; arr.push(b.id); out.set(iso, arr); }
-      cur += span + gap;
+      pos += Math.floor(gaps * (i + 1) / (n + 1)) - Math.floor(gaps * i / (n + 1)); // folgas espalhadas entre os livros
+      for (let k = 0; k < want[i] && pos < F; k++, pos++) { const iso = free[pos], arr = out.get(iso) || []; arr.push(b.id); out.set(iso, arr); }
     });
     return out;
   }
@@ -699,7 +717,7 @@ var L = (function () {
 
   function hashHue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 
-  return { pad, isoOf, todayISO, parseISO, addDays, daysBetween, spineCm, pctToPage, logsOf, readingDays, streaks, pagesInYear, readDays, readingPace, spreadMonth, validYear, currentPage, norm, matchBook, parseClippings, comparison, hashHue };
+  return { pad, isoOf, todayISO, parseISO, addDays, daysBetween, spineCm, pctToPage, logsOf, readingDays, streaks, pagesInYear, readDays, readingPace, spreadMonth, monthOrder, validYear, currentPage, norm, matchBook, parseClippings, comparison, hashHue };
 })();
 if (typeof module !== 'undefined') module.exports = L;
 </script>
@@ -1153,6 +1171,20 @@ function datesDlg() {
     closeDlg(); toast(`${n} ${n === 1 ? 'livro datado' : 'livros datados'} ✦`);
   };
 }
+/* ordem do mês: qual saga / livro veio primeiro (só muda a posição no calendário) */
+function monthOrderDlg(ym) {
+  const mm = S.books.flatMap(readsOf).filter(b => precOf(b) === 'month' && (b.endDate || '').slice(0, 7) === ym);
+  const blocks = []; L.monthOrder(mm).forEach(b => { const k = b.series ? 's:' + L.norm(b.series) : 'b:' + b.id, last = blocks[blocks.length - 1]; if (last && last.k === k) last.bs.push(b); else blocks.push({ k, bs: [b] }); });
+  const [yy, mo] = ym.split('-').map(Number);
+  const draw = () => {
+    openDlg(`${dh('Ordem de ' + MESL[mo - 1].toLowerCase())}<p class="muted" style="margin:0">O que você leu primeiro em ${MESL[mo - 1].toLowerCase()} de ${yy}? Use as setas. Cada saga anda junta, na ordem dos livros.</p>
+    <div class="preview" style="max-height:56vh">${blocks.map((bl, i) => `<div class="improw ordrow"><span class="ordn">${i + 1}º</span>${cover(bl.bs[0])}<span class="grow"><b>${esc(bl.bs[0].series || bl.bs[0].title)}</b>${bl.bs.length > 1 || bl.bs[0].series ? `<br><span class="small muted">${bl.bs.length > 1 ? `${bl.bs.length} livros, de ${esc(bl.bs[0].title)} a ${esc(bl.bs[bl.bs.length - 1].title)}` : esc(bl.bs[0].title)}</span>` : ''}</span><span class="ordbtns"><button class="btn sm" data-mo="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button class="btn sm" data-mo="${i}" data-d="1" ${i < blocks.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button></span></div>`).join('')}</div>
+    <div class="acts"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="moSave">Salvar ordem</button></div>`);
+    dlg.querySelectorAll('[data-mo]').forEach(bt => bt.onclick = () => { const i = +bt.dataset.mo, j = i + +bt.dataset.d; [blocks[i], blocks[j]] = [blocks[j], blocks[i]]; draw(); });
+    $('#moSave').onclick = () => { blocks.forEach((bl, i) => bl.bs.forEach((b, k) => { const cur = book(b.id); if (cur && cur.mOrd !== i * 100 + k) save('books', Object.assign({}, cur, { mOrd: i * 100 + k })); })); closeDlg(); toast('Ordem do mês salva ✦'); };
+  };
+  draw();
+}
 /* ficha rápida: data aproximada + nota + o que achei, sem sair de "Organizar datas" */
 let DT = {};
 function quickDlg(id) {
@@ -1268,6 +1300,8 @@ addEventListener('resize', () => { if (S.ddOpen) { S.ddOpen = null; placeDD(); r
 addEventListener('scroll', () => { if (S.ddOpen) placeDD(); }, { passive: true });
 function yearsWithData(dm) { const ys = new Set([new Date().getFullYear()]); dm.forEach((_, d) => ys.add(+d.slice(0, 4))); S.books.forEach(b => b.endDate && ys.add(+b.endDate.slice(0, 4))); return [...ys].sort((a, b) => b - a); }
 function monthsWithData(dm, Y) { const c = new Array(12).fill(0); dm.forEach((_, d) => { if (+d.slice(0, 4) === Y) c[+d.slice(5, 7) - 1]++; }); return c; }
+/* meses com livros terminados "só no mês" (aparecem estimados no calendário) */
+function monthsWithEst(Y) { const c = new Array(12).fill(0); S.books.flatMap(readsOf).forEach(b => { if (precOf(b) === 'month' && +b.endDate.slice(0, 4) === Y) c[+b.endDate.slice(5, 7) - 1]++; }); return c; }
 function weeksWithData(dm, Y) { const m = new Map(); dm.forEach((_, d) => { if (+d.slice(0, 4) !== Y) return; const x = L.parseISO(d); x.setDate(x.getDate() - x.getDay()); const w = L.isoOf(x); m.set(w, (m.get(w) || 0) + 1); }); return m; }
 function pickPeriod(k, v) {
   if (k === 'm') S.calM = +v;
@@ -1310,7 +1344,7 @@ function vCal() {
   const first = new Date(Y, M, 1), start = new Date(Y, M, 1 - first.getDay()), cells = [];
   /* livros terminados "só no mês": espalhados pela velocidade de leitura e na ordem das sagas (só visual) */
   const mm = S.books.flatMap(readsOf).filter(b => precOf(b) === 'month' && b.endDate.slice(0, 7) === `${Y}-${L.pad(M + 1)}`);
-  const pace = L.readingPace(S.books.flatMap(readsOf)), em = L.spreadMonth(mm, Y, M, pace);
+  const pace = L.readingPace(S.books.flatMap(readsOf)), busy = new Set([...dm.keys()].filter(d => d.startsWith(`${Y}-${L.pad(M + 1)}`))), em = L.spreadMonth(mm, Y, M, pace, busy);
   let readCount = 0;
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i); const inM = d.getMonth() === M;
@@ -1318,14 +1352,14 @@ function vCal() {
     if (inM && dm.has(L.isoOf(d))) readCount++;
     cells.push(dayCell(d, inM, dm, names, false, em));
   }
-  const mc = monthsWithData(dm, Y);
-  const sel = ddHTML('m', MESL[M], MESL.map((m, i) => ({ v: i, l: m, n: mc[i] ? mc[i] + (mc[i] > 1 ? ' dias' : ' dia') : '', on: i === M })).filter((x, i) => mc[i] || i === M), 'months') + ddHTML('y', String(Y), yearsWithData(dm).map(y => ({ v: y, l: String(y), on: y === Y })));
+  const mc = monthsWithData(dm, Y), me = monthsWithEst(Y);
+  const sel = ddHTML('m', MESL[M], MESL.map((m, i) => ({ v: i, l: m, n: mc[i] ? mc[i] + (mc[i] > 1 ? ' dias' : ' dia') : me[i] ? '≈ ' + me[i] + (me[i] > 1 ? ' livros' : ' livro') : '', on: i === M })).filter((x, i) => mc[i] || me[i] || i === M), 'months') + ddHTML('y', String(Y), yearsWithData(dm).map(y => ({ v: y, l: String(y), on: y === Y })));
   const mStart = L.isoOf(first), mEnd = L.isoOf(new Date(Y, M + 1, 0));
   const touched = S.books.filter(b => [...dm.entries()].some(([d, ids]) => d >= mStart && d <= mEnd && ids.includes(b.id)) || (precOf(b) === 'month' && (b.endDate || '').slice(0, 7) === mStart.slice(0, 7)));
   return `<section class="band"><div class="calhead"><div><div class="big">${st.current}</div><div class="muted">dias seguidos lendo</div></div>
   <div><h2 class="cap title-sh">${MESL[M]} de ${Y}</h2><div class="muted">${readCount} dias de leitura neste mês · melhor sequência de ${Y}: ${st.best} dias</div></div></div>
   ${calToolbar(sel)}
-  ${mm.length ? `<div class="estnote glass"><span class="estic" aria-hidden="true">≈</span><span>${mm.length === 1 ? '1 livro terminado' : mm.length + ' livros terminados'} em ${MESL[M].toLowerCase()} sem dia certo. Espalhei pelo mês pela sua velocidade (~${pace} páginas por dia), com as sagas em ordem.</span><button class="btn sm ghost" data-act="dates">Pôr datas certas</button></div>` : ''}
+  ${mm.length ? `<div class="estnote glass"><span class="estic" aria-hidden="true">≈</span><span>${mm.length === 1 ? '1 livro terminado' : mm.length + ' livros terminados'} em ${MESL[M].toLowerCase()} sem dia certo. Espalhei pelo mês pela sua velocidade (~${pace} páginas por dia), um de cada vez e sem passar por cima das datas certas.</span><span class="estbtns">${mm.length > 1 ? `<button class="btn sm" data-act="morder" data-v="${Y}-${L.pad(M + 1)}">⇅ Ordem do mês</button>` : ''}<button class="btn sm ghost" data-act="dates">Pôr datas certas</button></span></div>` : ''}
 <div class="calbox glass has-perch">${perch}${head}${cells.join('')}</div></div>
   <div class="legend"><span><i style="background:rgba(226,191,108,.3)"></i>dia de leitura</span>${mm.length ? '<span><i style="border:1px dashed rgba(226,191,108,.7)"></i>dia estimado ≈</span>' : ''}<span><i style="border:2px solid var(--gold)"></i>hoje</span></div>
   <div class="monthlist"><h3>Livros deste mês</h3>${touched.length ? touched.map(b => { const d = b.status === 'read' ? L.readDays(b) || 0 : 0; return `<button class="row cvbtn glass" data-act="open" data-id="${esc(b.id)}">${cover(b)}<span class="grow"><span class="nm">${esc(b.title)}</span><br><span class="muted small">${b.startDate ? fmt(b.startDate) : '?'} → ${b.status === 'read' ? (precOf(b) === 'day' ? fmt(b.endDate) : fmtEnd(b)) : 'em andamento'}</span></span><span class="nowrap">${d ? `levou ${d} ${d > 1 ? 'dias' : 'dia'}` : (b.status === 'reading' ? pct(b) + '%' : '')}</span></button>`; }).join('') : '<div class="empty">Nenhuma leitura registrada neste mês.</div>'}</div></section>`;
@@ -1734,7 +1768,7 @@ document.addEventListener('click', e => {
     'note-edit': () => noteDlg(null, S.notes.find(n => n.id === id)),
     mode: () => { S.view = v; render(); }, calM: () => { S.calM = +v; render(); }, calY: () => { S.calY += +v; render(); }, numY: () => { S.numY = +v; render(); }, noteF: () => { S.noteF = v; render(); },
     fav: () => { const b = book(id); save('books', Object.assign({}, b, { fav: !b.fav })); openBook(id); },
-    scene: sceneDlg, decor: decorDlg, import: importDlg, 'saga-fill': () => sagaFill(v, id), reread: () => askReread(book(id)), dates: datesDlg,
+    morder: () => monthOrderDlg(v), scene: sceneDlg, decor: decorDlg, import: importDlg, 'saga-fill': () => sagaFill(v, id), reread: () => askReread(book(id)), dates: datesDlg,
     dd: () => { S.ddOpen = S.ddOpen === v ? null : v; render(); },
     ddpick: () => { pickPeriod(t.dataset.k, v); S.ddOpen = null; render(); },
     'dec-pick': () => { const slot = t.dataset.slot; dlgPaste = f => decSet(slot, f); $('#decMsg').textContent = 'Escolha um arquivo, ou copie uma imagem e aperte ⌘V agora.'; $('#file').click(); },
