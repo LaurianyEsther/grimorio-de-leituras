@@ -44,6 +44,14 @@ O Claude lê, monta a lista com autor, páginas, gênero e saga, e você só con
 
 Quando sair uma versão nova aqui, baixe o `index.html` de novo e peça ao Claude para publicar **no mesmo artefato** (mande o link dele). Seus livros continuam lá.
 
+## Tem uma ideia? 💡
+
+Pensou em algo que deixaria o Grimório ainda mais legal? Me conta! As melhores sugestões podem entrar numa próxima versão, para todo mundo.
+
+👉 [Mandar uma sugestão](https://github.com/LaurianyEsther/grimorio-de-leituras/issues/new?title=Sugest%C3%A3o%3A%20&body=O%20que%20eu%20gostaria%20que%20o%20Grim%C3%B3rio%20tivesse%3A%0A%0APor%20que%20seria%20legal%3A%0A)
+
+É preciso ter uma conta gratuita no GitHub. Se encontrar algum erro, pode avisar pelo mesmo link.
+
 ## Licença
 
 © 2026 Lauriany Esther. Todos os direitos reservados.
