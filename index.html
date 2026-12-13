@@ -202,6 +202,7 @@ var(--c);box-shadow:2px 0 3px rgba(0,0,0,.45)}
 .day [data-est]{opacity:.82;filter:saturate(.85)}.nmchip.est{opacity:.8;outline:1px dashed rgba(255,255,255,.35)}
 .estnote{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;margin:0 0 12px;font-size:15px;color:#e9dcbc}.estnote .btn{flex:none;margin-left:auto}
 .estic{font-size:22px;color:var(--gold);flex:none}
+.sfav{border:0;background:none;color:rgba(255,255,255,.45);font-size:22px;line-height:1;padding:2px 6px 2px 0;cursor:pointer;vertical-align:-2px;transition:transform .2s cubic-bezier(.3,1.8,.5,1)}.sfav:hover{transform:scale(1.2)}.sfav[aria-pressed=true]{color:#e0524b;text-shadow:0 0 10px rgba(224,82,75,.55)}
 .sagarate{color:inherit;text-decoration:none;border-radius:8px;padding:2px 4px;margin:-2px -4px}.sagarate:hover{background:rgba(226,191,108,.12)}.ratrow{width:100%;background:none;border:0;border-bottom:1px solid var(--stroke);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .tbrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:14px 12px;max-height:60vh;overflow:auto;padding:4px 2px}
 .tbrcell{display:flex;flex-direction:column;gap:5px;align-items:stretch;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;position:relative}.tbrcell[hidden]{display:none}
@@ -1351,13 +1352,20 @@ function sagaStrip(bs, curId) {
 function nextInSaga(b) { const bs = sagaOf(b), i = bs.findIndex(x => x.id === b.id); return bs.slice(i + 1).find(x => x.status === 'tbr' || x.status === 'reading') || null; }
 function vColecoes() {
   const ss = sagas().map(s0 => { const rd = s0.books.filter(b => b.status === 'read'), rated = rd.filter(b => +b.rating), tot = Math.max(s0.total, s0.books.length);
-    return Object.assign(s0, { read: rd.length, tot, avg: rated.length ? rated.reduce((a, b) => a + +b.rating, 0) / rated.length : 0, done: s0.total > 0 && rd.length >= s0.total, fav: rd.some(b => b.fav) }); })
+    return Object.assign(s0, { sfav: favSagas().includes(serKey(s0.name)), read: rd.length, tot, avg: rated.length ? rated.reduce((a, b) => a + +b.rating, 0) / rated.length : 0, done: s0.total > 0 && rd.length >= s0.total, fav: rd.some(b => b.fav) }); })
     .filter(s0 => s0.read > 0)
-    .sort((a, b) => (b.avg - a.avg) || ((b.done ? 1 : 0) - (a.done ? 1 : 0)) || ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (b.read - a.read) || a.name.localeCompare(b.name));
+    .sort((a, b) => ((b.sfav ? 1 : 0) - (a.sfav ? 1 : 0)) || (b.avg - a.avg) || ((b.done ? 1 : 0) - (a.done ? 1 : 0)) || ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (b.read - a.read) || a.name.localeCompare(b.name));
   if (!ss.length) return `<div class="empty">${ART.flybook()}Nenhuma saga lida ainda. Quando você terminar um livro que faz parte de uma saga, ela aparece aqui.</div>`;
-  return `<div class="legendline" style="margin:0 0 16px">Só as sagas que você já leu, das mais amadas às demais (pela média das suas notas).</div>` + ss.map(s0 =>
-    `<div class="case sagacase"><div class="sec-h"><h3>${esc(s0.name)}${s0.done ? ' <span class="done">✦ completa</span>' : ''}</h3><span class="ct">${s0.avg ? `<button class="lnk sagarate" data-act="sagarates" data-v="${esc(s0.name)}" aria-label="Ver a nota de cada livro">${stars(s0.avg)} ${String(Math.round(s0.avg * 10) / 10).replace('.', ',')}</button> · ` : ''}${s0.read} de ${s0.tot} lidos</span></div><div class="bar" style="margin:4px 0 14px"><i style="width:${s0.tot ? s0.read / s0.tot * 100 : 0}%"></i></div>${sagaStrip(s0.books)}
+  return `<div class="legendline" style="margin:0 0 16px">Só as sagas que você já leu: as favoritas ♥ primeiro, depois das mais amadas às demais (pela média das suas notas). Toque no ♡ para favoritar.</div>` + ss.map(s0 =>
+    `<div class="case sagacase"><div class="sec-h"><h3><button class="sfav" data-act="sagafav" data-v="${esc(s0.name)}" aria-pressed="${s0.sfav}" aria-label="${s0.sfav ? 'Tirar a saga dos favoritos' : 'Favoritar a saga'}">${s0.sfav ? '♥' : '♡'}</button>${esc(s0.name)}${s0.done ? ' <span class="done">✦ completa</span>' : ''}</h3><span class="ct">${s0.avg ? `<button class="lnk sagarate" data-act="sagarates" data-v="${esc(s0.name)}" aria-label="Ver a nota de cada livro">${stars(s0.avg)} ${String(Math.round(s0.avg * 10) / 10).replace('.', ',')}</button> · ` : ''}${s0.read} de ${s0.tot} lidos</span></div><div class="bar" style="margin:4px 0 14px"><i style="width:${s0.tot ? s0.read / s0.tot * 100 : 0}%"></i></div>${sagaStrip(s0.books)}
     ${s0.done ? '<div style="height:16px"></div>' : `<div class="acts" style="margin:12px 0 16px"><button class="btn sm" data-act="saga-fill" data-v="${esc(s0.name)}" data-id="${esc(s0.books[0].id)}">✦ Completar a saga</button></div>`}</div>`).join('');
+}
+/* sagas favoritas: guardadas nas configurações pelo nome normalizado */
+const favSagas = () => Array.isArray(S.settings.favSagas) ? S.settings.favSagas : [];
+function toggleSagaFav(name) {
+  const k = serKey(name), cur = favSagas(), on = !cur.includes(k);
+  S.settings = Object.assign({}, S.settings, { favSagas: on ? cur.concat(k) : cur.filter(x => x !== k) });
+  saveSettings(); toast(on ? `${name} nas sagas favoritas ♥` : `${name} saiu das favoritas`);
 }
 /* nota de cada livro da saga (as estrelas do card são a média) */
 function sagaRatesDlg(name) {
@@ -1880,7 +1888,7 @@ document.addEventListener('click', e => {
     'note-edit': () => noteDlg(null, S.notes.find(n => n.id === id)),
     mode: () => { S.view = v; render(); }, calM: () => { S.calM = +v; render(); }, calY: () => { S.calY += +v; render(); }, numY: () => { S.numY = +v; render(); }, noteF: () => { S.noteF = v; render(); },
     fav: () => { const b = book(id); save('books', Object.assign({}, b, { fav: !b.fav })); openBook(id); },
-    morder: () => monthOrderDlg(v), sagarates: () => sagaRatesDlg(v), tbrall: tbrAllDlg, scene: sceneDlg, decor: decorDlg, import: importDlg, 'saga-fill': () => sagaFill(v, id), reread: () => askReread(book(id)), dates: datesDlg,
+    morder: () => monthOrderDlg(v), sagafav: () => toggleSagaFav(v), sagarates: () => sagaRatesDlg(v), tbrall: tbrAllDlg, scene: sceneDlg, decor: decorDlg, import: importDlg, 'saga-fill': () => sagaFill(v, id), reread: () => askReread(book(id)), dates: datesDlg,
     dd: () => { S.ddOpen = S.ddOpen === v ? null : v; render(); },
     ddpick: () => { pickPeriod(t.dataset.k, v); S.ddOpen = null; render(); },
     'dec-pick': () => { const slot = t.dataset.slot; dlgPaste = f => decSet(slot, f); $('#decMsg').textContent = 'Escolha um arquivo, ou copie uma imagem e aperte ⌘V agora.'; $('#file').click(); },
